@@ -1,0 +1,20 @@
+# Maven build targets
+target/
+*.jar
+*.war
+*.ear
+
+# IntelliJ IDEA metadata
+.idea/
+*.iml
+*.iws
+
+# Eclipse metadata
+.metadata/
+.classpath
+.project
+.settings/
+
+# OS generated files
+.DS_Store
+Thumbs.db
