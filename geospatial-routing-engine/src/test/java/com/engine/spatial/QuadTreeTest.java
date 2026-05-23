@@ -52,4 +52,63 @@ public class QuadTreeTest {
         Point farAway = new Point(40.0, -74.0); 
         assertFalse(quadtree.insert(farAway), "Quadtree should reject points outside its boundary");
     }
+
+    @Test
+    void benchmarkQuadtreeVsLinearScan() {
+        int totalPoints = 50_000;
+        List<Point> flatList = new ArrayList<>(totalPoints);
+        
+        // 1. Seed a realistic pool of 50,000 drivers across our city bounds
+        for (int i = 0; i < totalPoints; i++) {
+            double lat = cityBounds.minLat() + Math.random() * (cityBounds.maxLat() - cityBounds.minLat());
+            double lon = cityBounds.minLon() + Math.random() * (cityBounds.maxLon() - cityBounds.minLon());
+            Point driver = new Point(lat, lon);
+            
+            quadtree.insert(driver);
+            flatList.add(driver);
+        }
+
+        // 2. Define a dense localized query area
+        BoundingBox queryArea = new BoundingBox(17.4, 17.5, 78.4, 78.5);
+
+        // --- WARMUP PHASE ---
+        // Execute both search mechanisms 5,000 times to let HotSpot optimize the execution paths
+        for (int i = 0; i < 5_000; i++) {
+            // Warm up linear scan
+            for (Point p : flatList) {
+                if (queryArea.contains(p)) { /* no-op */ }
+            }
+            // Warm up Quadtree scan
+            quadtree.queryRange(queryArea, new ArrayList<>());
+        }
+
+        // --- Benchmark 1: Brute Force Linear Scan O(N) ---
+        long startLinear = System.nanoTime();
+        List<Point> linearResults = new ArrayList<>();
+        for (Point p : flatList) {
+            if (queryArea.contains(p)) {
+                linearResults.add(p);
+            }
+        }
+        long endLinear = System.nanoTime();
+        long linearDurationMicros = (endLinear - startLinear) / 1000;
+
+        // --- Benchmark 2: Quadtree Spatial Search O(log N) ---
+        long startTree = System.nanoTime();
+        List<Point> treeResults = quadtree.queryRange(queryArea, new ArrayList<>());
+        long endTree = System.nanoTime();
+        long treeDurationMicros = (endTree - startTree) / 1000;
+
+        // 3. System Assertions & Telemetry Output
+        System.out.println("\n=== SPATIAL BENCHMARK PERFORMANCE RESULTS ===");
+        System.out.println("Total Indexed Elements : " + totalPoints);
+        System.out.println("Elements Found in Range: " + treeResults.size());
+        System.out.println("Linear Scan Duration   : " + linearDurationMicros + " µs");
+        System.out.println("Quadtree Scan Duration : " + treeDurationMicros + " µs");
+        System.out.println("Performance Multiplier : " + (double) linearDurationMicros / treeDurationMicros + "x faster");
+        System.out.println("=============================================\n");
+
+        // Correctness Guard: The results must be identical
+        assertEquals(linearResults.size(), treeResults.size(), "Quadtree missed elements during branch pruning!");
+    }
 }
