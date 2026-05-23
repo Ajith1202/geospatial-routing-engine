@@ -50,5 +50,40 @@ public class QuadTree<T extends SpatialElement> {
 
     private void subdivide() {
 
+        double midLat = (this.boundary.minLat() + this.boundary.maxLat()) / 2.0;
+        double midLon = (this.boundary.minLon() + this.boundary.maxLon()) / 2.0;
+
+        this.northWest = new QuadTree<>(new BoundingBox(midLat, this.boundary.maxLat(), this.boundary.minLon(), midLon), capacity);
+        this.northEast = new QuadTree<>(new BoundingBox(midLat, this.boundary.maxLat(), midLon, this.boundary.maxLon()), capacity);
+        this.southWest = new QuadTree<>(new BoundingBox(this.boundary.minLat(), midLat, this.boundary.minLon(), midLon), capacity);
+        this.southEast = new QuadTree<>(new BoundingBox(this.boundary.minLat(), midLat, midLon, this.boundary.maxLon()), capacity);
+    
+        this.divided = true;
+
+        this.elements.forEach(this::insert);
+
+        this.elements.clear();
+    }
+
+    public List<T> queryRange(BoundingBox range, List<T> found) {
+
+        if (!this.boundary.intersects(range)) {
+            return found;
+        }
+
+        if (!this.divided) {
+            this.elements.forEach(element -> {
+                if (range.contains(element)) {
+                    found.add(element);
+                }
+            });
+        } else {
+            this.northEast.queryRange(range, found);
+            this.northWest.queryRange(range, found);
+            this.southEast.queryRange(range, found);
+            this.southWest.queryRange(range, found);
+        }
+
+        return found;
     }
 }
