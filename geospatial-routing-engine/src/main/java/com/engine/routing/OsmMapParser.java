@@ -84,4 +84,12 @@ public class OsmMapParser implements Sink {
     public Map<Long, Vertex> getVertices() {
         return vertices;
     }
+
+    public Set<Long> getActiveNodeSet() {
+        return activeNodeSet;
+    }
+    
+    public List<Edge> getEdges() {
+        return edges;
+    }
 }
