@@ -8,10 +8,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.engine.routing.DijkstraRouter;
 import com.engine.routing.Edge;
+import com.engine.routing.Graph;
 import com.engine.routing.OsmMapParser;
 import com.engine.routing.ParsingPhase;
+import com.engine.routing.Router;
 import com.engine.routing.Vertex;
+import com.engine.spatial.BoundingBox;
+import com.engine.spatial.QuadTree;
 
 import crosby.binary.osmosis.OsmosisReader;
 
@@ -110,6 +115,89 @@ public class RoutingEngineApp {
         System.out.printf("Total Execution Time : %,d ms\n", totalTime);
         System.out.printf("Heap Memory Footprint: %,.2f MB\n", memoryUsedBytes / (1024.0 * 1024.0));
         System.out.println("=================================================");
+
+        Graph graph = new Graph(vertices);
+        for (Edge edge : newEdges) {
+            graph.addEdge(edge);
+        }
+
+        double minLat = Double.MAX_VALUE, maxLat = Double.MIN_VALUE, minLon = Double.MAX_VALUE, maxLon = Double.MIN_VALUE;
+        for (Vertex v : vertices.values()) {
+            minLat = Math.min(minLat, v.getLatitude());
+            minLon = Math.min(minLon, v.getLongitude());
+
+            maxLat = Math.max(maxLat, v.getLatitude());
+            maxLon = Math.max(maxLon, v.getLongitude());
+        }
+
+        QuadTree<Vertex> tree = new QuadTree<>(new BoundingBox(minLat, maxLat, minLon, maxLon), 128);
+
+        for (Vertex v : vertices.values()) {
+            tree.insert(v);
+        }
+        
+        // 1. Snap User Coordinates to your Graph Nodes using your new helper
+        System.out.println("\nExecuting Snap-to-Road coordinate lookups...");
+        long startNodeId = findNearestVertexId(tree, 17.4344, 78.5015);
+        long targetNodeId = findNearestVertexId(tree, 17.3616, 78.4747);
+
+        System.out.printf("  └─ Origin Snapped to Node ID: %d\n", startNodeId);
+        System.out.printf("  └─ Target Snapped to Node ID: %d\n", targetNodeId);
+
+        // 2. Execute the pathfinder
+        System.out.print("\n[ROUTING] Computing shortest path via Dijkstra... ");
+        Router router = new DijkstraRouter();
+
+        long routeStart = System.currentTimeMillis();
+        List<Edge> finalPath = router.findRoute(graph, startNodeId, targetNodeId);
+        long routeEnd = System.currentTimeMillis();
+
+        System.out.println("DONE");
+
+        // 3. Accumulate total path metrics
+        double totalDistanceMeters = 0.0;
+        for (Edge e : finalPath) {
+            totalDistanceMeters += e.weightInMeters();
+        }
+
+        System.out.println("=================================================");
+        System.out.println("   ROUTE PLANNER METRICS                         ");
+        System.out.println("=================================================");
+        System.out.printf("Path Segment Count: %,d edges\n", finalPath.size());
+        System.out.printf("Total Journey Cost: %,.2f km\n", totalDistanceMeters);
+        System.out.printf("Pathfinding Delay : %,d ms\n", (routeEnd - routeStart));
+        System.out.println("=================================================");
+    }
+
+    public static long findNearestVertexId(QuadTree<Vertex> tree, double targetLatitude, double targetLongitude) {
+
+        double minLat = targetLatitude - 0.01, maxLat = targetLatitude + 0.01;
+        double minLon = targetLongitude - 0.01, maxLon = targetLongitude + 0.01;
+
+        List<Vertex> vertices = tree.queryRange(new BoundingBox(minLat, maxLat, minLon, maxLon), new ArrayList<>());
+
+        while (vertices.isEmpty()) {
+
+            minLat = minLat - 0.01;
+            maxLat = maxLat + 0.01;
+            minLon = minLon - 0.01;
+            maxLon = maxLon + 0.01;
+
+            vertices = tree.queryRange(new BoundingBox(minLat, maxLat, minLon, maxLon), vertices);
+        }
+
+        double closestDistance = Double.MAX_VALUE;
+        long closestVertexId = -1;
+
+        for (Vertex v : vertices) {
+            double currentDistance = calculateDistance(targetLatitude, targetLongitude, v.getLatitude(), v.getLongitude());
+            if (currentDistance < closestDistance) {
+                closestDistance = currentDistance;
+                closestVertexId = v.id();
+            }
+        }
+
+        return closestVertexId;
     }
 
     private static List<Edge> calculateEdgeWeights(List<Edge> edges, Map<Long, Vertex> vertices) {
