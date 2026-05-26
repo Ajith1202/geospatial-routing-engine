@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.engine.routing.AStarRouter;
 import com.engine.routing.DijkstraRouter;
 import com.engine.routing.Edge;
 import com.engine.routing.Graph;
@@ -157,13 +158,37 @@ public class RoutingEngineApp {
         // 3. Accumulate total path metrics
         double totalDistanceMeters = 0.0;
         for (Edge e : finalPath) {
-            totalDistanceMeters += e.weightInMeters();
+            totalDistanceMeters += e.weightInKilometers();
         }
 
         System.out.println("=================================================");
         System.out.println("   ROUTE PLANNER METRICS                         ");
         System.out.println("=================================================");
         System.out.printf("Path Segment Count: %,d edges\n", finalPath.size());
+        System.out.printf("Total Journey Cost: %,.2f km\n", totalDistanceMeters);
+        System.out.printf("Pathfinding Delay : %,d ms\n", (routeEnd - routeStart));
+        System.out.println("=================================================");
+
+        // 2. Execute the pathfinder
+        System.out.print("\n[ROUTING] Computing shortest path via A-Star... ");
+        router = new AStarRouter();
+
+        routeStart = System.currentTimeMillis();
+        List<Edge> finalPath2 = router.findRoute(graph, startNodeId, targetNodeId);
+        routeEnd = System.currentTimeMillis();
+
+        System.out.println("DONE");
+
+        // 3. Accumulate total path metrics
+        totalDistanceMeters = 0.0;
+        for (Edge e : finalPath2) {
+            totalDistanceMeters += e.weightInKilometers();
+        }
+
+        System.out.println("=================================================");
+        System.out.println("   ROUTE PLANNER METRICS                         ");
+        System.out.println("=================================================");
+        System.out.printf("Path Segment Count: %,d edges\n", finalPath2.size());
         System.out.printf("Total Journey Cost: %,.2f km\n", totalDistanceMeters);
         System.out.printf("Pathfinding Delay : %,d ms\n", (routeEnd - routeStart));
         System.out.println("=================================================");

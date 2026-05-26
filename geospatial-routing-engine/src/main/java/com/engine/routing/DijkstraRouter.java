@@ -16,7 +16,7 @@ public class DijkstraRouter implements Router {
         PriorityQueue<SearchNode> queue = new PriorityQueue<>();
 
         shortestDistanceMap.put(startVertexId, 0.0);
-        queue.add(new SearchNode(startVertexId, 0.0));
+        queue.add(new SearchNode(startVertexId, 0.0, 0.0));
 
         while (!queue.isEmpty()) {
 
@@ -27,18 +27,18 @@ public class DijkstraRouter implements Router {
                 return prepareRouteList(startVertexId, targetVertexId, parentEdgesMap);
             }
 
-            if (node.currentDistance() > shortestDistanceMap.getOrDefault(node.vertexId(), Double.MAX_VALUE)) {
+            if (node.gCost() > shortestDistanceMap.getOrDefault(node.vertexId(), Double.MAX_VALUE)) {
                 continue;
             }
 
             for (Edge edge : graph.getOutgoingEdges(node.vertexId())) {
-                double tentativeDistance = node.currentDistance() + edge.weightInMeters();
+                double tentativeDistance = node.gCost() + edge.weightInKilometers();
                 double existingBestDistance = shortestDistanceMap.getOrDefault(edge.toVertexId(), Double.MAX_VALUE);
 
                 if (tentativeDistance < existingBestDistance) {
                     shortestDistanceMap.put(edge.toVertexId(), tentativeDistance);
                     parentEdgesMap.put(edge.toVertexId(), edge);
-                    queue.add(new SearchNode(edge.toVertexId(), tentativeDistance));
+                    queue.add(new SearchNode(edge.toVertexId(), tentativeDistance, tentativeDistance));
                 }
             }
 

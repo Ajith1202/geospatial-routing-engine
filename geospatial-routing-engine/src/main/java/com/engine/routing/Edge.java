@@ -1,3 +1,3 @@
 package com.engine.routing;
 
-public record Edge(long fromVertexId, long toVertexId, double weightInMeters, double speedLimitKmph) {}
+public record Edge(long fromVertexId, long toVertexId, double weightInKilometers, double speedLimitKmph) {}
