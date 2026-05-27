@@ -24,6 +24,8 @@ public class OsmMapParser implements Sink {
 
     private final static Set<String> HIGHWAY_VALUE_SET = Set.of("motorway", "trunk", "primary", "secondary", "tertiary", "residential");
     private final static String HIGHWAY = "highway";
+    private final static String ONEWAY = "oneway";
+    private final static String YES = "yes";
 
     public OsmMapParser(ParsingPhase phase) {
         this.currentPhase = phase;
@@ -50,19 +52,29 @@ public class OsmMapParser implements Sink {
         Entity entity = arg0.getEntity();
 
         if (this.currentPhase.equals(ParsingPhase.DISCOVER_ROADS)) {
+
+            boolean isDrivable = false, isOneWay = false;
+
             if (entity instanceof Way) {
                 for (Tag tag : entity.getTags()) {
+
                     if (tag.getKey().equals(HIGHWAY) && HIGHWAY_VALUE_SET.contains(tag.getValue())) {
-                        List<WayNode> ways = ((Way) entity).getWayNodes();
-                        for (int i = 0; i < ways.size() - 1; i++) {
-                            WayNode from = ways.get(i);
-                            WayNode to = ways.get(i + 1);
-                            activeNodeSet.add(from.getNodeId());
-                            edges.add(new Edge(from.getNodeId(), to.getNodeId(), 0.0, 0.0));
-                        }
-                        activeNodeSet.add(ways.get(ways.size() - 1).getNodeId());
+                        isDrivable = true;
+                    }
+
+                    if (tag.getKey().equals(ONEWAY) && YES.equals(tag.getValue())) {
+                        isOneWay = true;
                     }
                 }
+                
+                if (!isDrivable) {
+                    return;
+                } else if (isOneWay) {
+                    getWays(entity, true);
+                } else {
+                    getWays(entity, false);
+                }
+
             } else {
                 return;
             }
@@ -79,6 +91,21 @@ public class OsmMapParser implements Sink {
         }
     
         return;
+    }
+
+    private void getWays(Entity entity, boolean isOneWay) {
+        List<WayNode> ways = ((Way) entity).getWayNodes();
+        for (int i = 0; i < ways.size() - 1; i++) {
+            WayNode from = ways.get(i);
+            WayNode to = ways.get(i + 1);
+            activeNodeSet.add(from.getNodeId());
+            edges.add(new Edge(from.getNodeId(), to.getNodeId(), 0.0, 0.0));
+
+            if (!isOneWay) {
+                edges.add(new Edge(to.getNodeId(), from.getNodeId(), 0.0, 0.0));
+            }
+        }
+        activeNodeSet.add(ways.get(ways.size() - 1).getNodeId());
     }
 
     public Map<Long, Vertex> getVertices() {
