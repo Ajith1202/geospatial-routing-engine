@@ -39,4 +39,17 @@ public class Graph {
     public int getVertexCount() {
         return vertices.size();
     }
+
+    public int getEdgeCount() {
+        return adjacencyList.size();
+    }
+
+    public Map<Long, Vertex> getVertices() {
+        return vertices;
+    }
+
+    public Map<Long, List<Edge>> getAdjacencyList() {
+        return adjacencyList;
+    }
+
 }

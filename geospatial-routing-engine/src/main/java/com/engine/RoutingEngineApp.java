@@ -49,81 +49,92 @@ public class RoutingEngineApp {
     private static final double EARTH_RADIUS = 6371.0;
 
     public static void main(String[] args) {
-        Path pbfPath = Paths.get("map-data", "telangana.osm.pbf");
-        File mapFile = pbfPath.toFile();
-        
-        OsmMapParser discoverRoadsParser = new OsmMapParser(ParsingPhase.DISCOVER_ROADS);
-        OsmosisReader discoverRoadsReader = new OsmosisReader(mapFile);
-        
-        discoverRoadsReader.setSink(discoverRoadsParser);
-        long startTime = System.currentTimeMillis();
-        System.out.println("=================================================");
-        System.out.println("   INITIALIZING GEOSPATIAL GEOMETRY ENGINE       ");
-        System.out.println("=================================================");
-        
-        // --- PASS 1 ---
-        System.out.print("[PASS 1] Discovering drivable road networks... ");
-        long p1Start = System.currentTimeMillis();
-        
-        discoverRoadsReader.run();
 
-        long p1End = System.currentTimeMillis();
-        System.out.println("DONE");
-        System.out.printf("  └─ Discovered Edges    : %,d\n", discoverRoadsParser.getEdges().size());
-        System.out.printf("  └─ Unique Intersections: %,d\n", discoverRoadsParser.getActiveNodeSet().size());
-        System.out.printf("  └─ Pass 1 Duration     : %,d ms\n\n", (p1End - p1Start));
+        File file = Paths.get("map-data", "graph.bin").toFile();
+        Graph graph;
+
+        if (file.exists()) {
+            graph = GraphSerializer.load(Paths.get("map-data", "graph.bin").toString());
+        } else {
+
+            Path pbfPath = Paths.get("map-data", "telangana.osm.pbf");
+            File mapFile = pbfPath.toFile();
+            
+            OsmMapParser discoverRoadsParser = new OsmMapParser(ParsingPhase.DISCOVER_ROADS);
+            OsmosisReader discoverRoadsReader = new OsmosisReader(mapFile);
+            
+            discoverRoadsReader.setSink(discoverRoadsParser);
+            long startTime = System.currentTimeMillis();
+            System.out.println("=================================================");
+            System.out.println("   INITIALIZING GEOSPATIAL GEOMETRY ENGINE       ");
+            System.out.println("=================================================");
+            
+            // --- PASS 1 ---
+            System.out.print("[PASS 1] Discovering drivable road networks... ");
+            long p1Start = System.currentTimeMillis();
+            
+            discoverRoadsReader.run();
+
+            long p1End = System.currentTimeMillis();
+            System.out.println("DONE");
+            System.out.printf("  └─ Discovered Edges    : %,d\n", discoverRoadsParser.getEdges().size());
+            System.out.printf("  └─ Unique Intersections: %,d\n", discoverRoadsParser.getActiveNodeSet().size());
+            System.out.printf("  └─ Pass 1 Duration     : %,d ms\n\n", (p1End - p1Start));
 
 
-        Set<Long> activeNodeSet = discoverRoadsParser.getActiveNodeSet();
+            Set<Long> activeNodeSet = discoverRoadsParser.getActiveNodeSet();
 
-        OsmMapParser harvestVerticesParser = new OsmMapParser(ParsingPhase.HARVEST_VERTICES, activeNodeSet);
-        OsmosisReader havestVerticesReader = new OsmosisReader(mapFile);
+            OsmMapParser harvestVerticesParser = new OsmMapParser(ParsingPhase.HARVEST_VERTICES, activeNodeSet);
+            OsmosisReader havestVerticesReader = new OsmosisReader(mapFile);
 
-        havestVerticesReader.setSink(harvestVerticesParser);
+            havestVerticesReader.setSink(harvestVerticesParser);
 
-        System.out.print("[PASS 2] Harvesting intersection coordinates... ");
-        long p2Start = System.currentTimeMillis();
-        
-        havestVerticesReader.run();
+            System.out.print("[PASS 2] Harvesting intersection coordinates... ");
+            long p2Start = System.currentTimeMillis();
+            
+            havestVerticesReader.run();
 
-        long p2End = System.currentTimeMillis();
-        System.out.println("DONE");
-        System.out.printf("  └─ Harvested Vertices  : %,d\n", harvestVerticesParser.getVertices().size());
-        System.out.printf("  └─ Pass 2 Duration     : %,d ms\n\n", (p2End - p2Start));
+            long p2End = System.currentTimeMillis();
+            System.out.println("DONE");
+            System.out.printf("  └─ Harvested Vertices  : %,d\n", harvestVerticesParser.getVertices().size());
+            System.out.printf("  └─ Pass 2 Duration     : %,d ms\n\n", (p2End - p2Start));
 
-        Map<Long, Vertex> vertices = harvestVerticesParser.getVertices();
-        List<Edge> edges = discoverRoadsParser.getEdges();
+            Map<Long, Vertex> vertices = harvestVerticesParser.getVertices();
+            List<Edge> edges = discoverRoadsParser.getEdges();
 
-        // --- POST-PROCESSING ---
-        System.out.print("[PHASE 3] Executing Haversine edge weight transformations... ");
-        long p3Start = System.currentTimeMillis();
+            // --- POST-PROCESSING ---
+            System.out.print("[PHASE 3] Executing Haversine edge weight transformations... ");
+            long p3Start = System.currentTimeMillis();
 
-        List<Edge> newEdges = calculateEdgeWeights(edges, vertices);
+            List<Edge> newEdges = calculateEdgeWeights(edges, vertices);
 
-        long p3End = System.currentTimeMillis();
-        System.out.println("DONE");
-        System.out.printf("  └─ Validated Weighted Edges: %,d\n", newEdges.size());
-        System.out.printf("  └─ Transformation Duration : %,d ms\n\n", (p3End - p3Start));
+            long p3End = System.currentTimeMillis();
+            System.out.println("DONE");
+            System.out.printf("  └─ Validated Weighted Edges: %,d\n", newEdges.size());
+            System.out.printf("  └─ Transformation Duration : %,d ms\n\n", (p3End - p3Start));
 
-        // --- SYSTEM TOTALS ---
-        long totalTime = System.currentTimeMillis() - startTime;
-        Runtime runtime = Runtime.getRuntime();
-        long memoryUsedBytes = runtime.totalMemory() - runtime.freeMemory();
-        
-        System.out.println("=================================================");
-        System.out.println("   GRAPH INGESTION PIPELINE COMPLETE             ");
-        System.out.println("=================================================");
-        System.out.printf("Total Execution Time : %,d ms\n", totalTime);
-        System.out.printf("Heap Memory Footprint: %,.2f MB\n", memoryUsedBytes / (1024.0 * 1024.0));
-        System.out.println("=================================================");
+            // --- SYSTEM TOTALS ---
+            long totalTime = System.currentTimeMillis() - startTime;
+            Runtime runtime = Runtime.getRuntime();
+            long memoryUsedBytes = runtime.totalMemory() - runtime.freeMemory();
+            
+            System.out.println("=================================================");
+            System.out.println("   GRAPH INGESTION PIPELINE COMPLETE             ");
+            System.out.println("=================================================");
+            System.out.printf("Total Execution Time : %,d ms\n", totalTime);
+            System.out.printf("Heap Memory Footprint: %,.2f MB\n", memoryUsedBytes / (1024.0 * 1024.0));
+            System.out.println("=================================================");
 
-        Graph graph = new Graph(vertices);
-        for (Edge edge : newEdges) {
-            graph.addEdge(edge);
+            graph = new Graph(vertices);
+            for (Edge edge : newEdges) {
+                graph.addEdge(edge);
+            }
+
+            GraphSerializer.save(graph, Paths.get("map-data", "graph.bin").toString());
         }
 
         double minLat = Double.MAX_VALUE, maxLat = Double.MIN_VALUE, minLon = Double.MAX_VALUE, maxLon = Double.MIN_VALUE;
-        for (Vertex v : vertices.values()) {
+        for (Vertex v : graph.getVertices().values()) {
             minLat = Math.min(minLat, v.getLatitude());
             minLon = Math.min(minLon, v.getLongitude());
 
@@ -133,7 +144,7 @@ public class RoutingEngineApp {
 
         QuadTree<Vertex> tree = new QuadTree<>(new BoundingBox(minLat, maxLat, minLon, maxLon), 128);
 
-        for (Vertex v : vertices.values()) {
+        for (Vertex v : graph.getVertices().values()) {
             tree.insert(v);
         }
         
