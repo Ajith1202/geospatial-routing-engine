@@ -65,6 +65,7 @@ public class AStarRouter implements Router{
         return rawPhysicalMeters;
     }
 
+    @SuppressWarnings("unused")
     private double getEquiRectangularDistanceApproximation(double lat1, double lon1, double lat2, double lon2) {
         double lat1Rad = Math.toRadians(lat1);
         double lat2Rad = Math.toRadians(lat2);

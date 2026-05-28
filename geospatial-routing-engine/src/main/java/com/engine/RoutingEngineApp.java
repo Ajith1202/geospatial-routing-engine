@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.engine.api.RouteResponse;
 import com.engine.routing.AStarRouter;
-import com.engine.routing.DijkstraRouter;
 import com.engine.routing.Edge;
 import com.engine.routing.Graph;
 import com.engine.routing.OsmMapParser;
@@ -20,6 +20,7 @@ import com.engine.spatial.BoundingBox;
 import com.engine.spatial.QuadTree;
 
 import crosby.binary.osmosis.OsmosisReader;
+import io.javalin.Javalin;
 
 /**
  * +-------------------+
@@ -49,6 +50,55 @@ public class RoutingEngineApp {
     private static final double EARTH_RADIUS = 6371.0;
 
     public static void main(String[] args) {
+
+        Graph graph = loadGraph();
+
+        QuadTree<Vertex> tree = initializeTree(graph);        
+
+        Javalin app = Javalin.create().start(8080);
+        
+        app.get("/route", ctx -> {
+            double startLat = ctx.queryParamAsClass("startLat", Double.class).get();
+            double startLon = ctx.queryParamAsClass("startLon", Double.class).get();
+            double endLat = ctx.queryParamAsClass("endLat", Double.class).get();
+            double endLon = ctx.queryParamAsClass("endLon", Double.class).get();
+
+            long startId = findNearestVertexId(tree, startLat, startLon);
+            long endId = findNearestVertexId(tree, endLat, endLon);
+
+            Router router = new AStarRouter();
+            var path = router.findRoute(graph, startId, endId);
+
+            double distance = path.stream().mapToDouble(Edge::weightInKilometers).sum();
+
+            RouteResponse response = new RouteResponse(path, distance, path.size());
+
+            ctx.json(response);
+        });
+        
+    }
+
+    private static QuadTree<Vertex> initializeTree(Graph graph) {
+        
+        double minLat = Double.MAX_VALUE, maxLat = Double.MIN_VALUE, minLon = Double.MAX_VALUE, maxLon = Double.MIN_VALUE;
+        for (Vertex v : graph.getVertices().values()) {
+            minLat = Math.min(minLat, v.getLatitude());
+            minLon = Math.min(minLon, v.getLongitude());
+
+            maxLat = Math.max(maxLat, v.getLatitude());
+            maxLon = Math.max(maxLon, v.getLongitude());
+        }
+
+        QuadTree<Vertex> tree = new QuadTree<>(new BoundingBox(minLat, maxLat, minLon, maxLon), 128);
+
+        for (Vertex v : graph.getVertices().values()) {
+            tree.insert(v);
+        }
+
+        return tree;
+    }
+
+    private static Graph loadGraph() {
 
         File file = Paths.get("map-data", "graph.bin").toFile();
         Graph graph;
@@ -133,76 +183,7 @@ public class RoutingEngineApp {
             GraphSerializer.save(graph, Paths.get("map-data", "graph.bin").toString());
         }
 
-        double minLat = Double.MAX_VALUE, maxLat = Double.MIN_VALUE, minLon = Double.MAX_VALUE, maxLon = Double.MIN_VALUE;
-        for (Vertex v : graph.getVertices().values()) {
-            minLat = Math.min(minLat, v.getLatitude());
-            minLon = Math.min(minLon, v.getLongitude());
-
-            maxLat = Math.max(maxLat, v.getLatitude());
-            maxLon = Math.max(maxLon, v.getLongitude());
-        }
-
-        QuadTree<Vertex> tree = new QuadTree<>(new BoundingBox(minLat, maxLat, minLon, maxLon), 128);
-
-        for (Vertex v : graph.getVertices().values()) {
-            tree.insert(v);
-        }
-        
-        // 1. Snap User Coordinates to your Graph Nodes using your new helper
-        System.out.println("\nExecuting Snap-to-Road coordinate lookups...");
-        long startNodeId = findNearestVertexId(tree, 17.4344, 78.5015);
-        long targetNodeId = findNearestVertexId(tree, 17.3616, 78.4747);
-
-        System.out.printf("  └─ Origin Snapped to Node ID: %d\n", startNodeId);
-        System.out.printf("  └─ Target Snapped to Node ID: %d\n", targetNodeId);
-
-        // 2. Execute the pathfinder
-        System.out.print("\n[ROUTING] Computing shortest path via Dijkstra... ");
-        Router router = new DijkstraRouter();
-
-        long routeStart = System.currentTimeMillis();
-        List<Edge> finalPath = router.findRoute(graph, startNodeId, targetNodeId);
-        long routeEnd = System.currentTimeMillis();
-
-        System.out.println("DONE");
-
-        // 3. Accumulate total path metrics
-        double totalDistanceMeters = 0.0;
-        for (Edge e : finalPath) {
-            totalDistanceMeters += e.weightInKilometers();
-        }
-
-        System.out.println("=================================================");
-        System.out.println("   ROUTE PLANNER METRICS                         ");
-        System.out.println("=================================================");
-        System.out.printf("Path Segment Count: %,d edges\n", finalPath.size());
-        System.out.printf("Total Journey Cost: %,.2f km\n", totalDistanceMeters);
-        System.out.printf("Pathfinding Delay : %,d ms\n", (routeEnd - routeStart));
-        System.out.println("=================================================");
-
-        // 2. Execute the pathfinder
-        System.out.print("\n[ROUTING] Computing shortest path via A-Star... ");
-        router = new AStarRouter();
-
-        routeStart = System.currentTimeMillis();
-        List<Edge> finalPath2 = router.findRoute(graph, startNodeId, targetNodeId);
-        routeEnd = System.currentTimeMillis();
-
-        System.out.println("DONE");
-
-        // 3. Accumulate total path metrics
-        totalDistanceMeters = 0.0;
-        for (Edge e : finalPath2) {
-            totalDistanceMeters += e.weightInKilometers();
-        }
-
-        System.out.println("=================================================");
-        System.out.println("   ROUTE PLANNER METRICS                         ");
-        System.out.println("=================================================");
-        System.out.printf("Path Segment Count: %,d edges\n", finalPath2.size());
-        System.out.printf("Total Journey Cost: %,.2f km\n", totalDistanceMeters);
-        System.out.printf("Pathfinding Delay : %,d ms\n", (routeEnd - routeStart));
-        System.out.println("=================================================");
+        return graph;
     }
 
     public static long findNearestVertexId(QuadTree<Vertex> tree, double targetLatitude, double targetLongitude) {
